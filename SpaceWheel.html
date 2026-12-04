@@ -3159,6 +3159,10 @@ try {
     firebase.initializeApp(firebaseConfig);
     fbAuth = firebase.auth();
     fbDb = firebase.firestore();
+    // Ohne lokalen Zwischenspeicher hängt jede Abfrage im Flugmodus, weil
+    // weder Server noch Cache antworten. Schlägt das Einschalten fehl
+    // (z. B. mehrere Tabs, privater Modus), läuft alles wie bisher weiter.
+    try { fbDb.enablePersistence({ synchronizeTabs: true }).catch(() => {}); } catch (e) {}
     firebaseReady = true;
 } catch (e) {
     const offlineFail = () => Promise.reject(new Error('offline'));
@@ -4714,12 +4718,21 @@ function showOfflineNote(text) {
     }, 6000);
 }
 
+// Hat sich die Anmeldung überhaupt gemeldet? Siehe Notbremse weiter unten.
+let authGemeldet = false;
 fbAuth.onAuthStateChanged(async (user) => {
+    authGemeldet = true;
     if (user) {
         fbUser = user;
         let offline = false;
         try {
-            await loadUserData(user.uid);
+            // Firestore bricht ohne Netz nicht ab, sondern versucht es weiter.
+            // Nach 4 Sekunden geht es ohne Serverdaten weiter, damit der
+            // Startbildschirm nicht stehen bleibt.
+            await Promise.race([
+                loadUserData(user.uid),
+                new Promise((_, ab) => setTimeout(() => ab(new Error('Zeitüberschreitung')), 4000))
+            ]);
         } catch (e) {
             // Firestore nicht erreichbar: mit lokalem Stand weiterspielen
             offline = true;
@@ -4751,6 +4764,19 @@ fbAuth.onAuthStateChanged(async (user) => {
         if (!isGuest) showScreen('auth-screen');
     }
 });
+
+// Notbremse: Meldet sich die Anmeldung gar nicht — etwa im Flugmodus, wenn
+// Firebase weder Server noch gespeicherte Sitzung erreicht — startet das
+// Spiel nach 5 Sekunden als Gast, statt auf dem Startbildschirm zu hängen.
+setTimeout(() => {
+    if (authGemeldet) return;
+    if (!document.getElementById('auth-screen').classList.contains('active')) return;
+    isGuest = true;
+    showScreen(null);
+    showOfflineNote(t('📡 <b>Offline</b> — du spielst ohne Konto. Dein Highscore wird ')
+        + t('auf dem Gerät gespeichert. Melde dich später an, dann wird er deinem ')
+        + t('Konto gutgeschrieben.'));
+}, 5000);
 
 if ('serviceWorker' in navigator) {
     navigator.serviceWorker.register('./sw.js');
