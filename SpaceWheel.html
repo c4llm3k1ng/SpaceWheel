@@ -610,6 +610,7 @@
                 <div class="help-desc">↗</div>
             </a>
             <div class="help-desc" style="padding:10px 4px 0;">Space Wheel enthält keine Werbung, keine In-App-Käufe und kein Tracking.</div>
+            <div class="help-desc" id="version-info" style="padding:8px 4px 0;opacity:0.55;">–</div>
         </div>
     </div>
 
@@ -828,6 +829,10 @@ const TEXTE = {
     "Anleitung und Kontakt zur Löschung": "How to request deletion, and contact",
     "Impressum": "Legal notice",
     "Angaben gemäß § 5 DDG": "Provider information under § 5 DDG (German law)",
+    "App aus dem Play-Paket": "App from the Play package",
+    "Web-App vom Startbildschirm": "Web app from the home screen",
+    "im Browser": "in the browser",
+    "unbekannt": "unknown",
     "Space Wheel enthält keine Werbung, keine In-App-Käufe und kein Tracking.": "Space Wheel contains no ads, no in-app purchases and no tracking.",
     "Konto endgültig löschen?": "Delete account permanently?",
     "Dauerhaft gelöscht werden dein Nutzername, dein Freundescode, dein Highscore sowie deine Freundesliste und offene Anfragen. Du verschwindest aus allen Bestenlisten.": "Permanently deleted are your username, your friend code, your highscore as well as your friends list and open requests. You disappear from every leaderboard.",
@@ -3444,8 +3449,32 @@ function updateTestHud() {
 }
 
 // ── Einstellungen ───────────────────────────────────────────
+// Welche Installation läuft gerade? Ein TWA (das Play-Paket) meldet sich über
+// den Verweis android-app://, eine zum Startbildschirm hinzugefügte Web-App
+// läuft im Standalone-Modus, alles andere ist ein normaler Browser-Tab.
+function startArt() {
+    if (String(document.referrer || '').indexOf('android-app://') === 0) return t('App aus dem Play-Paket');
+    const standalone = (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches)
+        || window.navigator.standalone === true;
+    return standalone ? t('Web-App vom Startbildschirm') : t('im Browser');
+}
+// Die Version kommt aus dem Namen des Zwischenspeichers, muss also nie von
+// Hand gepflegt werden.
+async function zeigeVersion() {
+    const el = document.getElementById('version-info');
+    if (!el) return;
+    let fassung = t('unbekannt');
+    try {
+        const keys = await caches.keys();
+        const treffer = keys.map(k => (k.match(/orbit-sync-(v\d+)/) || [])[1]).filter(Boolean);
+        if (treffer.length) fassung = treffer.sort().pop();
+    } catch (e) {}
+    el.textContent = 'Space Wheel ' + fassung + ' · ' + startArt();
+}
+
 function openSettings() {
     markiereSprache();
+    zeigeVersion();
     document.getElementById('settings-screen').classList.add('active');
     document.getElementById('hamburger-btn').style.display = 'none';
     gamePaused = true;

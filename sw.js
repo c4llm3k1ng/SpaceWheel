@@ -1,4 +1,4 @@
-const CACHE = 'orbit-sync-v83';
+const CACHE = 'orbit-sync-v84';
 const STATIC_ASSETS = [
     './SpaceWheel.html',
     './',
